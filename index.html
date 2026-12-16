@@ -127,6 +127,7 @@ label.l{font-size:13px;color:var(--mute);display:block;margin-bottom:2px}
 .rec .nm{font-weight:600;font-size:14px}.rec b{font-size:24px;font-weight:800;line-height:1.2}.rec .dt{font-size:13px;color:var(--mute)}
 .sw{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
 #chart{display:block;color:var(--ink)}
+.addex{border:2px dashed var(--acc);margin-top:18px}
 @media(max-width:420px){.stat b{font-size:21px}.days small{font-size:11px}.week .arrow{width:34px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -174,6 +175,7 @@ const DEFAULT=()=>({unit:'kg',workouts:[
  W('legs2','Legs 2',5,['Leg extension','Leg curl','Calf raise','Squat','Deadlift','Abductor']),
  W('walk','Walk',6,['Walking'])]});
 
+const FREE={id:'free',name:'Extra workout',day:-1,ex:[]};
 let plan=DEFAULT(), logs={}, daily={}, tab='log', date=today(), pick={}, histKey=null;
 let mode='none', db=null, base='', planKnown=false, needRender=false;
 const dirty=new Set(), timers={}, busy={}, again={};
@@ -261,18 +263,15 @@ function vLog(){
  if(ws.length>1||!w||(w&&!ws.includes(w))){
   h+='<div class="chips">'+[...ws,...(w&&!ws.includes(w)?[w]:[])].map(x=>`<button class="chip" data-a="pick" data-w="${x.id}" aria-pressed="${w&&x.id===w.id}">${esc(x.name)}</button>`).join('')+'</div>';
  }
- if(!w){
-  h+='<div class="empty">Nothing planned for this day. Log a different workout here instead:</div>';
- }
- if(w){
-  if(!w.ex.length)h+='<div class="empty">No exercises yet. Add some in the Plan tab.</div>';
-  const pr=progress(w);
-  if(w.ex.length)h+=`<div class="prog"><div class="tr"><div class="fl" style="width:${pr.t?pr.d/pr.t*100:0}%"></div></div><span>${pr.d} of ${pr.t} sets</span></div>`;
-  for(const ex of exAll(w))h+=vEx(w,ex);
-  h+=`<form class="wk" data-a="extra" style="margin-top:14px"><label class="l" for="xnew">Did something extra today?</label><div class="addrow" style="margin-top:0"><input id="xnew" class="inp" list="exnames" placeholder="Exercise name, e.g. Pec deck"><button class="btn pri">Add</button></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;min-height:44px"><input type="checkbox" id="xkeep" style="width:22px;height:22px"> Also add it to ${esc(w.name)} every week</label><datalist id="exnames">${[...new Set(plan.workouts.flatMap(x=>x.ex.map(y=>y.name)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></form>`;
-  if(pr.d)h+=`<div class="row" style="margin-top:14px"><button class="btn pri" data-a="finish" style="flex:1;min-height:52px;font-size:18px">Finish workout</button></div>`;
- }
+ const W=w||FREE;
+ const pr=progress(W),list=exAll(W);
+ if(!w)h+=`<div class="empty">Rest day. Pick a workout below or add any exercise you did at the bottom.</div>`;
+ else if(!list.length)h+='<div class="empty">No exercises yet. Add one at the bottom.</div>';
+ if(list.length)h+=`<div class="prog"><div class="tr"><div class="fl" style="width:${pr.t?pr.d/pr.t*100:0}%"></div></div><span>${pr.d} of ${pr.t} sets</span></div>`;
+ for(const ex of list)h+=vEx(W,ex);
+ if(pr.d)h+=`<div class="row" style="margin-top:14px"><button class="btn pri" data-a="finish" style="flex:1;min-height:52px;font-size:18px">Finish workout</button></div>`;
  if(others.length)h+=`<div class="row" style="margin-top:18px"><select class="sel" data-a="other" aria-label="Log a different workout on this day"><option value="">Do a different workout today…</option>${others.map(x=>`<option value="${x.id}">${esc(x.name)} (${x.day>=0?DAYS[x.day]:'unscheduled'})</option>`).join('')}</select></div>`;
+ h+=`<form class="wk addex" data-a="extra"><h3 style="margin:0 0 8px">+ Add exercise</h3><div class="addrow" style="margin-top:0"><input id="xnew" class="inp" list="exnames" placeholder="Exercise name, e.g. Pec deck" aria-label="Exercise name"><button class="btn pri">Add</button></div>${w?`<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;min-height:44px"><input type="checkbox" id="xkeep" style="width:22px;height:22px"> Add it to ${esc(w.name)} every week</label>`:'<p class="sub" style="font-size:13px;margin:6px 0 0">Added for this day only.</p>'}<datalist id="exnames">${[...new Set(plan.workouts.flatMap(x=>x.ex.map(y=>y.name)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></form>`;
  return h;
 }
 
@@ -504,7 +503,7 @@ const H={log:'workout',act:'activity',hist:'progress',plan:'plan'};
 function fromHash(){const k=Object.keys(H).find(k=>'#'+H[k]===location.hash);if(k&&k!==tab){tab=k;if(k==='act')actDate=today();render()}}
 addEventListener('hashchange',fromHash);
 document.querySelector('nav.tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.tab;confirmKey=null;try{history.replaceState(null,'','#'+H[tab])}catch(_){}render();scrollTo(0,0)};
-const curW=()=>{const ws=byDay(wd(date));return plan.workouts.find(x=>x.id===pick[date])||ws[0]};
+const curW=()=>{const ws=byDay(wd(date));return plan.workouts.find(x=>x.id===pick[date])||ws[0]||FREE};
 const findW=id=>plan.workouts.find(w=>w.id===id);
 main.addEventListener('input',e=>{
  const t=e.target;
@@ -538,7 +537,7 @@ main.addEventListener('submit',e=>{
  if(e.target.dataset.a==='extra'){
   const n=$('#xnew').value.trim();if(!n)return;const w=curW();if(!w)return;
   const type=/^walk|^run|^cycl|^bike|^swim|^row(ing)? machine/i.test(n)?'c':'w';
-  if($('#xkeep').checked){w.ex.push({id:uid(),name:n,type,sets:4});savePlan();toast(n+' added to '+w.name+' for every week')}
+  if($('#xkeep')&&$('#xkeep').checked){w.ex.push({id:uid(),name:n,type,sets:4});savePlan();toast(n+' added to '+w.name+' for every week')}
   else{const id=sid(date,w);const d=logs[id]=logs[id]||{date,wid:w.id,wn:w.name,entries:{}};(d.extra=d.extra||[]).push({id:'x'+uid(),name:n,type,sets:4});d.at=Date.now();queue(id);toast(n+' added for today only')}
   render();return;
  }const f=e.target,n=f.querySelector('input').value.trim();if(!n)return;

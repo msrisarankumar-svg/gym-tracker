@@ -1,5 +1,5 @@
 // Offline support: serve the app from cache, refresh it in the background when online.
-const CACHE = 'gym-tracker-v2';
+const CACHE = 'gym-tracker-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
