@@ -268,20 +268,22 @@ function vLog(){
   if(!w.ex.length)h+='<div class="empty">No exercises yet. Add some in the Plan tab.</div>';
   const pr=progress(w);
   if(w.ex.length)h+=`<div class="prog"><div class="tr"><div class="fl" style="width:${pr.t?pr.d/pr.t*100:0}%"></div></div><span>${pr.d} of ${pr.t} sets</span></div>`;
-  for(const ex of w.ex)h+=vEx(w,ex);
+  for(const ex of exAll(w))h+=vEx(w,ex);
+  h+=`<form class="wk" data-a="extra" style="margin-top:14px"><label class="l" for="xnew">Did something extra today?</label><div class="addrow" style="margin-top:0"><input id="xnew" class="inp" list="exnames" placeholder="Exercise name, e.g. Pec deck"><button class="btn pri">Add</button></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:15px;min-height:44px"><input type="checkbox" id="xkeep" style="width:22px;height:22px"> Also add it to ${esc(w.name)} every week</label><datalist id="exnames">${[...new Set(plan.workouts.flatMap(x=>x.ex.map(y=>y.name)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></form>`;
   if(pr.d)h+=`<div class="row" style="margin-top:14px"><button class="btn pri" data-a="finish" style="flex:1;min-height:52px;font-size:18px">Finish workout</button></div>`;
  }
  if(others.length)h+=`<div class="row" style="margin-top:18px"><select class="sel" data-a="other" aria-label="Log a different workout on this day"><option value="">Do a different workout today…</option>${others.map(x=>`<option value="${x.id}">${esc(x.name)} (${x.day>=0?DAYS[x.day]:'unscheduled'})</option>`).join('')}</select></div>`;
  return h;
 }
 
-function progress(w){let d=0,t=0;const doc=logs[sid(date,w)];for(const ex of w.ex){const e=doc&&doc.entries&&doc.entries[ex.id];if(ex.type==='c'){t++;if(has(e))d++}else{t+=Math.max(ex.sets||4,(e&&e.s||[]).length);d+=(e&&e.s||[]).filter(x=>x.d).length}}return{d,t}}
+function exAll(w){const d=logs[sid(date,w)];return[...w.ex,...((d&&d.extra)||[]).map(x=>({...x,extra:1}))]}
+function progress(w){let d=0,t=0;const doc=logs[sid(date,w)];for(const ex of exAll(w)){const e=doc&&doc.entries&&doc.entries[ex.id];if(ex.type==='c'){t++;if(has(e))d++}else{t+=Math.max(ex.sets||4,(e&&e.s||[]).length);d+=(e&&e.s||[]).filter(x=>x.d).length}}return{d,t}}
 function bestBefore(ex,skipId){const key=norm(ex.name);let b=null;for(const id in logs){if(id===skipId)continue;const d=logs[id];if(!d||!d.entries)continue;for(const k in d.entries){const e=d.entries[k];if((k===ex.id||norm(e.n)===key))for(const x of e.s||[])if(x.w!=null&&(b==null||x.w>b))b=x.w}}return b}
 function vEx(w,ex){
  const u=unit(),e=entry(w,ex,false),last=lastFor(w,ex,date);
  const lw=last&&last.date>=addDays(monday(date),-7)&&last.date<monday(date)?'Last week':'Last time';
  const nS=Math.max(ex.sets||4,(e&&e.s||[]).length),dS=ex.type==='c'?(has(e)?1:0):(e&&e.s||[]).filter(x=>x.d).length,tS=ex.type==='c'?1:nS;
- let h=`<section class="ex${dS>=tS?' complete':''}"><div class="exh"><h3>${esc(ex.name)}</h3><span class="cnt${dS>=tS?' full':''}">${dS>=tS?'Done':dS+'/'+tS}</span>`;
+ let h=`<section class="ex${dS>=tS?' complete':''}"><div class="exh"><h3>${esc(ex.name)}${ex.extra?' <span class="sub" style="font-size:13px;font-weight:400">extra today</span>':''}</h3><span class="cnt${dS>=tS?' full':''}">${dS>=tS?'Done':dS+'/'+tS}</span>`;
  if(ex.type!=='c'&&e&&last){const a=top(e),b=top(last.e);if(a&&b){const d=a.w-b.w;if(d>0)h+=`<span class="badge">+${fmt(d)} ${u}</span>`;else if(d===0&&(a.r||0)>(b.r||0))h+=`<span class="badge">+${(a.r||0)-(b.r||0)} reps</span>`}}
  h+='</div>';
  h+=last?`<div class="last">${lw} (${nice(last.date)}): <b>${esc(setsTxt(last.e))}</b></div>`:'<div class="last">No history yet. This session sets your baseline.</div>';
@@ -293,7 +295,7 @@ function vEx(w,ex){
    const s=(e&&e.s[i])||{},p=(last&&last.e.s&&last.e.s[i])||{};
    h+=`<div class="set${s.d?' done':''}"><span class="n">${i+1}</span><label class="fld"><input inputmode="decimal" data-ex="${ex.id}" data-i="${i}" data-f="w" value="${fmt(s.w)}" placeholder="${fmt(p.w)}" aria-label="Set ${i+1} weight"><span>${u}</span></label><label class="fld"><input inputmode="numeric" data-ex="${ex.id}" data-i="${i}" data-f="r" value="${fmt(s.r)}" placeholder="${fmt(p.r)}" aria-label="Set ${i+1} reps"><span>reps</span></label><button class="tick" data-a="tick" data-ex="${ex.id}" data-i="${i}" aria-pressed="${!!s.d}" aria-label="Set ${i+1} done">✓</button></div>`;
   }
-  h+=`<div class="row">${last?`<button class="btn" data-a="copy" data-ex="${ex.id}">Fill in last numbers</button>`:''}<button class="btn" data-a="aset" data-ex="${ex.id}">+ Extra set</button>${n>(ex.sets||4)?`<button class="btn" data-a="dset" data-ex="${ex.id}" data-i="${n-1}">Remove extra set</button>`:''}</div>`;
+  h+=`<div class="row">${last?`<button class="btn" data-a="copy" data-ex="${ex.id}">Fill in last numbers</button>`:''}<button class="btn" data-a="aset" data-ex="${ex.id}">+ Extra set</button>${ex.extra?`<button class="btn warn" data-a="rmextra" data-ex="${ex.id}">Remove</button>`:''}${n>(ex.sets||4)?`<button class="btn" data-a="dset" data-ex="${ex.id}" data-i="${n-1}">Remove extra set</button>`:''}</div>`;
  }
  return h+'</section>';
 }
@@ -484,7 +486,7 @@ function summary(w){
  const id=sid(date,w),doc=logs[id];if(!doc)return;
  doc.fin=Date.now();queue(id);
  let sets=0,vv=0,prs=[];
- for(const ex of w.ex){const e=doc.entries[ex.id];if(!e)continue;const ds=(e.s||[]).filter(x=>x.d);sets+=ds.length;vv+=ds.reduce((a,x)=>a+(x.w||0)*(x.r||0),0);const tb=top({s:ds}),b=bestBefore(ex,id);if(tb&&b!=null&&tb.w>b)prs.push(ex.name+' '+fmt(tb.w)+' '+unit())}
+ for(const ex of exAll(w)){const e=doc.entries[ex.id];if(!e)continue;const ds=(e.s||[]).filter(x=>x.d);sets+=ds.length;vv+=ds.reduce((a,x)=>a+(x.w||0)*(x.r||0),0);const tb=top({s:ds}),b=bestBefore(ex,id);if(tb&&b!=null&&tb.w>b)prs.push(ex.name+' '+fmt(tb.w)+' '+unit())}
  const prev=Object.values(logs).filter(d=>d&&d.wid===w.id&&d.date<date&&d.entries).sort((a,b)=>a.date<b.date?1:-1)[0];
  const pv=prev?Object.values(prev.entries).reduce((a,e)=>a+vol(e),0):null;
  const mins=doc.t0&&doc.t1?Math.max(1,Math.round((doc.t1-doc.t0)/60000)):null;
@@ -508,7 +510,7 @@ main.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.m){setDaily(t.dataset.m,num(t.value)==null?null:Math.round(num(t.value)));return}
  if(t.dataset.a==='paste'){const r=parseShortcut(t.value);if(r.steps==null&&r.kcal==null)return;actDate=r.date>today()?today():r.date;const d=daily[actDate]=daily[actDate]||{date:actDate};if(r.steps!=null)d.hs=r.steps;if(r.kcal!=null)d.hk=r.kcal;d.at=Date.now();queue('day:'+actDate);t.blur();render();toast('Imported '+big(r.steps)+' steps, '+big(r.kcal)+' kcal');return}if(!t.dataset.ex||!t.dataset.f)return;
- const w=curW();if(!w)return;const ex=w.ex.find(x=>x.id===t.dataset.ex);if(!ex)return;
+ const w=curW();if(!w)return;const ex=exAll(w).find(x=>x.id===t.dataset.ex);if(!ex)return;
  const en=entry(w,ex,true),v=num(t.value),f=t.dataset.f;
  en.n=ex.name;en.t=ex.type;
  if(f==='min'||f==='km')en[f]=v;
@@ -532,7 +534,14 @@ main.addEventListener('change',e=>{
  savePlan();
 });
 main.addEventListener('submit',e=>{
- e.preventDefault();const f=e.target,n=f.querySelector('input').value.trim();if(!n)return;
+ e.preventDefault();
+ if(e.target.dataset.a==='extra'){
+  const n=$('#xnew').value.trim();if(!n)return;const w=curW();if(!w)return;
+  const type=/^walk|^run|^cycl|^bike|^swim|^row(ing)? machine/i.test(n)?'c':'w';
+  if($('#xkeep').checked){w.ex.push({id:uid(),name:n,type,sets:4});savePlan();toast(n+' added to '+w.name+' for every week')}
+  else{const id=sid(date,w);const d=logs[id]=logs[id]||{date,wid:w.id,wn:w.name,entries:{}};(d.extra=d.extra||[]).push({id:'x'+uid(),name:n,type,sets:4});d.at=Date.now();queue(id);toast(n+' added for today only')}
+  render();return;
+ }const f=e.target,n=f.querySelector('input').value.trim();if(!n)return;
  if(f.dataset.a==='addx'){const w=findW(f.dataset.w);w.ex.push({id:uid(),name:n,type:/^walk|^run|^cycl|^bike/i.test(n)?'c':'w',sets:4})}
  if(f.dataset.a==='addw'){plan.workouts.push({id:uid(),name:n,day:-1,ex:[]});toast('Added '+n+'. Pick its day below.')}
  savePlan();render();
@@ -547,7 +556,7 @@ main.addEventListener('click',e=>{
  else if(a==='today'){date=today();render()}
  else if(a==='pick'){pick[date]=b.dataset.w;render()}
  else if(a==='aset'||a==='dset'||a==='copy'){
-  const w=curW(),ex=w&&w.ex.find(x=>x.id===b.dataset.ex);if(!ex)return;
+  const w=curW(),ex=w&&exAll(w).find(x=>x.id===b.dataset.ex);if(!ex)return;
   const en=entry(w,ex,true);
   if(a==='aset'){const n=Math.max(ex.sets||4,en.s.length);while(en.s.length<=n)en.s.push({w:null,r:null})}
   if(a==='dset'){en.s.splice(+b.dataset.i,1)}
@@ -560,7 +569,7 @@ main.addEventListener('click',e=>{
  else if(a==='csv'){const rows=[['date','workout','exercise','set','weight_'+unit(),'reps','minutes','km']];for(const d of Object.values(logs).sort((a,b)=>a.date<b.date?-1:1))for(const k in d.entries||{}){const e=d.entries[k];if(!has(e))continue;if(e.t==='c')rows.push([d.date,d.wn,e.n,'','','',e.min??'',e.km??'']);else(e.s||[]).forEach((x,i)=>{if(x.w!=null||x.r!=null)rows.push([d.date,d.wn,e.n,i+1,x.w??'',x.r??'','',''])})}const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;share(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}),'gym-logs-'+today()+'.csv')}
  else if(a==='tick'){
   unlockAudio();
-  const w=curW(),ex=w&&w.ex.find(x=>x.id===b.dataset.ex);if(!ex)return;
+  const w=curW(),ex=w&&exAll(w).find(x=>x.id===b.dataset.ex);if(!ex)return;
   const en=entry(w,ex,true),i=+b.dataset.i,id=sid(date,w),doc=logs[id];
   while(en.s.length<=i)en.s.push({w:null,r:null});
   const st=en.s[i];
@@ -577,6 +586,7 @@ main.addEventListener('click',e=>{
   }
   doc.at=Date.now();queue(id);render();
  }
+ else if(a==='rmextra'){const w=curW(),id=sid(date,w),d=logs[id];if(!d||!d.extra)return;const i=d.extra.findIndex(x=>x.id===b.dataset.ex);if(i<0)return;const [x]=d.extra.splice(i,1),en=d.entries[x.id];delete d.entries[x.id];queue(id);render();toast('Removed '+x.name,()=>{d.extra.splice(i,0,x);if(en)d.entries[x.id]=en;queue(id);render()})}
  else if(a==='finish'){const w=curW();if(w)summary(w)}
  else if(a==='hgo'){histKey=b.dataset.k;render();scrollTo(0,0)}
  else if(a==='mv'){const w=findW(b.dataset.w),i=w.ex.findIndex(x=>x.id===b.dataset.x),j=i+ +b.dataset.n;if(j<0||j>=w.ex.length)return;[w.ex[i],w.ex[j]]=[w.ex[j],w.ex[i]];savePlan();render()}
