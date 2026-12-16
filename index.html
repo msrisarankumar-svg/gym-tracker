@@ -115,6 +115,18 @@ label.l{font-size:13px;color:var(--mute);display:block;margin-bottom:2px}
 #sum{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px}
 #sum .box{background:var(--card);border-radius:18px;padding:20px;max-width:420px;width:100%;max-height:90vh;overflow:auto}
 #sum h2{color:var(--acc2)}
+.cal{display:grid;grid-template-columns:16px repeat(16,minmax(0,1fr));gap:3px;margin-top:10px}
+.cl{font-size:11px;color:var(--mute);line-height:1;align-self:center}
+.cd{aspect-ratio:1;border-radius:3px;background:var(--field);border:1px solid var(--line)}
+.cd.on{background:var(--acc);border-color:var(--acc)}
+.cd.now{outline:2px solid var(--ink);outline-offset:-1px}
+.cd.fut{opacity:.3}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column}
+.rec.new{border-color:var(--acc)}
+.rec .nm{font-weight:600;font-size:14px}.rec b{font-size:24px;font-weight:800;line-height:1.2}.rec .dt{font-size:13px;color:var(--mute)}
+.sw{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+#chart{display:block;color:var(--ink)}
 @media(max-width:420px){.stat b{font-size:21px}.days small{font-size:11px}.week .arrow{width:34px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -230,6 +242,7 @@ function entry(w,ex,create){
 function render(){
  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
  main.innerHTML=tab==='log'?vLog():tab==='act'?vAct():tab==='hist'?vHist():vPlan();
+ if(tab==='hist')drawChart();
 }
 
 function vLog(){
@@ -342,6 +355,41 @@ function weekly(it,type){
  for(const x of it){const k=monday(x.date);const v=type==='c'?(x.e.min||0):(top(x.e)||{}).w;if(v==null)continue;if(m[k]==null||v>m[k])m[k]=v}
  return Object.entries(m).sort((a,b)=>a[0]<b[0]?1:-1);
 }
+const e1=x=>x.w!=null&&x.r?x.w*(1+Math.min(x.r,15)/30):x.w;
+function vCal(){
+ const t=today(),start=addDays(monday(t),-7*15),active=new Set();
+ for(const d of Object.values(logs))if(d&&d.entries&&Object.values(d.entries).some(has))active.add(d.date);
+ let streak=0;for(let m=monday(t),first=true;;m=addDays(m,-7)){const any=[0,1,2,3,4,5,6].some(i=>active.has(addDays(m,i)));if(any)streak++;else if(!first)break;first=false;if(streak>520)break}
+ const mo=t.slice(0,7),inMonth=[...active].filter(d=>d.startsWith(mo)).length;
+ let h=`<div class="wk"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px"><h3 style="margin:0">${streak} week streak</h3><span class="sub">${inMonth} workout days this month</span></div><div class="cal" role="img" aria-label="Workout days over the last 16 weeks">`;
+ for(let i=0;i<7;i++){h+=`<span class="cl">${'MTWTFSS'[i]}</span>`;for(let w=0;w<16;w++){const d=addDays(start,w*7+i);h+=`<span class="cd${active.has(d)?' on':''}${d===t?' now':''}${d>t?' fut':''}" title="${nice(d)}"></span>`}}
+ return h+'</div></div>';
+}
+function vRecords(g,keys){
+ const u=unit(),rec=[];
+ for(const k of keys){const G=g[k];if(G.type==='c')continue;let b=null;for(const it of [...G.items].reverse())for(const x of it.e.s||[])if(x.w!=null&&(!b||x.w>b.w))b={w:x.w,r:x.r,date:it.date,e:0};let m=0;for(const it of G.items)for(const x of it.e.s||[]){const v=e1(x);if(v>m)m=v}if(b)rec.push({name:G.name,...b,m})}
+ rec.sort((a,b)=>a.date<b.date?1:-1);
+ if(!rec.length)return'';
+ return`<h2 style="font-size:22px;margin:22px 0 8px">Personal records</h2><div class="recs">`+rec.slice(0,8).map(r=>`<div class="rec${r.date>=addDays(today(),-7)?' new':''}"><span class="nm">${esc(r.name)}</span><b>${fmt(r.w)} ${u}</b><span class="dt">× ${r.r??'?'} · ${short(r.date)}</span><span class="dt">Est. max ${Math.round(r.m)} ${u}</span></div>`).join('')+'</div>';
+}
+function drawChart(){
+ const svg=document.getElementById('chart');if(!svg||!histKey)return;
+ const G=collect()[histKey];if(!G)return;
+ const pts=[...G.items].reverse().map(it=>{const s=(it.e.s||[]).filter(x=>x.w!=null);if(!s.length)return null;return{d:it.date,w:Math.max(...s.map(x=>x.w)),m:Math.max(...s.map(e1))}}).filter(Boolean).slice(-20);
+ const W=svg.clientWidth||320,H=200,L=40,Rr=10,T=12,B=26;
+ if(pts.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" font-size="14" opacity=".6">Log this twice to see a trend</text>`;return}
+ let lo=Math.min(...pts.map(p=>p.w)),hi=Math.max(...pts.map(p=>p.m));const pad2=(hi-lo)*.1||5;lo=Math.max(0,lo-pad2);hi+=pad2;
+ const X=i=>L+(W-L-Rr)*i/(pts.length-1),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+ const line=k=>pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[k]).toFixed(1)).join(' ');
+ let g='';for(let j=0;j<=3;j++){const v=lo+(hi-lo)*j/3;g+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${Math.round(v)}</text>`}
+ const lab=[0,Math.floor((pts.length-1)/2),pts.length-1].filter((v,i,a)=>a.indexOf(v)===i);
+ g+=lab.map(i=>`<text x="${X(i)}" y="${H-6}" text-anchor="${i===0?'start':i===pts.length-1?'end':'middle'}" font-size="12" fill="currentColor" opacity=".6">${short(pts[i].d)}</text>`).join('');
+ g+=`<path d="${line('m')}" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2" stroke-dasharray="5 4"/><path d="${line('w')}" fill="none" stroke="#e4572e" stroke-width="3" stroke-linejoin="round"/>`;
+ g+=pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.w)}" r="4" fill="#e4572e"><title>${short(p.d)}: ${fmt(p.w)} ${unit()}</title></circle>`).join('');
+ const l=pts[pts.length-1];g+=`<text x="${X(pts.length-1)-6}" y="${Y(l.w)-10}" text-anchor="end" font-size="13" font-weight="700" fill="currentColor">${fmt(l.w)} ${unit()}</text>`;
+ svg.innerHTML=g;
+}
+addEventListener('resize',()=>{if(tab==='hist')drawChart()});
 function vHist(){
  const g=collect(),keys=Object.keys(g).sort((a,b)=>g[a].items[0].date<g[b].items[0].date?1:-1);
  const u=unit(),tm=monday(today()),lm=addDays(tm,-7);
@@ -350,11 +398,14 @@ function vHist(){
  const a=sess(tm).length,b=sess(lm).length,va=vw(tm),vb=vw(lm);
  let ups=0;for(const k of keys){const wk=weekly(g[k].items,g[k].type);if(wk[0]&&wk[0][0]===tm&&wk[1]&&wk[0][1]>wk[1][1])ups++}
  let h=`<h2>Progress</h2><div class="stats"><div class="stat"><b>${a}</b><span>workouts this week (last week ${b})</span></div><div class="stat"><b>${Math.round(va).toLocaleString()}</b><span>${u} lifted this week (last week ${Math.round(vb).toLocaleString()})</span></div><div class="stat"><b>${ups}</b><span>exercises up on their previous week</span></div></div>`;
+ h+=vCal();
  if(!keys.length)return h+'<div class="empty">Log your first workout and your week-by-week progress will build up here.</div>';
  if(!histKey||!g[histKey])histKey=keys[0];
  const G=g[histKey],wk=weekly(G.items,G.type),max=Math.max(...wk.map(x=>x[1]),1),U=G.type==='c'?'min':u;
- h+=`<label class="l" for="hsel">Exercise</label><select id="hsel" class="sel" data-a="hsel">${keys.map(k=>`<option value="${esc(k)}" ${k===histKey?'selected':''}>${esc(g[k].name)}</option>`).join('')}</select>`;
+ h+=vRecords(g,keys);
+ h+=`<h2 style="font-size:22px;margin:22px 0 8px">Exercise detail</h2><label class="l" for="hsel">Exercise</label><select id="hsel" class="sel" data-a="hsel">${keys.map(k=>`<option value="${esc(k)}" ${k===histKey?'selected':''}>${esc(g[k].name)}</option>`).join('')}</select>`;
  h+=`<div class="sub" style="margin-top:10px">${G.type==='c'?'Longest walk':'Heaviest set'} each week</div><div class="bars">`;
+ h+=G.type==='c'?'':`<div class="wk" style="padding:10px 10px 4px"><div class="legend sub" style="font-size:13px;display:flex;gap:14px;flex-wrap:wrap"><span><i class="sw" style="background:var(--acc)"></i>Heaviest set</span><span><i class="sw" style="background:var(--ink);opacity:.55"></i>Estimated max for 1 rep</span></div><svg id="chart" width="100%" height="200" role="img" aria-label="Chart of ${esc(G.name)} over time"></svg></div>`;
  wk.slice(0,12).forEach(([k,v],i)=>{const p=wk[i+1];const d=p?v-p[1]:null;h+=`<div class="bar"><span class="lbl">${short(k)}</span><div class="tr"><div class="fl" style="width:${Math.max(4,v/max*100)}%"></div></div><span class="v">${fmt(v)} ${U}${d?` <span class="${d>0?'up':'dn'}">${d>0?'+':''}${fmt(d)}</span>`:''}</span></div>`});
  h+='</div><div class="list" style="padding:0 14px">';
  h+=G.items.slice(0,20).map(x=>`<div class="sess"><b>${nice(x.date)} · ${esc(x.wn||'')}</b>${esc(setsTxt(x.e))}</div>`).join('').replace('class="sess"','class="sess" style="border-top:0"');
