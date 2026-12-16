@@ -597,6 +597,7 @@ function vPlan(){
  }
  h+=`<form class="addrow" data-a="addw"><input class="inp" name="n" placeholder="New workout name, e.g. Upper body" aria-label="New workout name"><button class="btn pri">Add workout</button></form>`;
  h+=`<div class="row" style="margin-top:24px"><button class="btn warn" data-a="reset">${confirmKey==='reset'?'Tap again to restore the original plan':'Restore original plan'}</button></div>`;
+ h+=`<p class="sub" style="font-size:13px;margin-top:18px">App version ${VERSION}. <button class="btn" data-a="upd" style="min-height:36px;padding:4px 10px">Check for updates</button></p>`;
  const lastB=(()=>{try{return localStorage.getItem('gymtracker.lastBackup')}catch(e){return null}})();
  h+=`<div class="wk" style="margin-top:24px"><h3 style="margin:0 0 4px">Backup</h3><p class="sub" style="margin:0 0 8px">Your logs live on this phone only. Save a backup file now and then (to Files or iCloud Drive) so nothing is lost if you clear Safari or change phones.${lastB?' Last backup: '+esc(nice(lastB))+'.':' No backup yet.'}</p><div class="row"><button class="btn pri" data-a="bk">Save backup</button><button class="btn" data-a="csv">Export logs as CSV</button><label class="btn" style="display:inline-flex;align-items:center">Restore backup<input type="file" id="restore" accept=".json,application/json" hidden></label></div></div>`;
  return h;
@@ -767,6 +768,7 @@ main.addEventListener('click',e=>{
  else if(a==='ss'){const w=findW(b.dataset.w),x=w.ex.find(y=>y.id===b.dataset.x);x.ss=!x.ss;savePlan();render()}
  else if(a==='theme'){plan.theme=b.dataset.v;applyTheme();savePlan();render()}
  else if(a==='copyrep'){const t=b.dataset.t;try{navigator.clipboard.writeText(t).then(()=>toast('Report copied'),()=>toast('Copy not allowed here'))}catch(e){toast('Copy not allowed here')}}
+ else if(a==='upd'){toast('Checking for updates…');(async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update();const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.reload()})()}
  else if(a==='finish'){const w=curW();if(w)summary(w)}
  else if(a==='hgo'){histKey=b.dataset.k;render();scrollTo(0,0)}
  else if(a==='mv'){const w=findW(b.dataset.w),i=w.ex.findIndex(x=>x.id===b.dataset.x),j=i+ +b.dataset.n;if(j<0||j>=w.ex.length)return;[w.ex[i],w.ex[j]]=[w.ex[j],w.ex[i]];savePlan();render()}
@@ -776,7 +778,12 @@ main.addEventListener('click',e=>{
 });
 fromHash();
 init();
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+const VERSION='2026-12-16.5';
+if('serviceWorker' in navigator){
+ let had=!!navigator.serviceWorker.controller,reloaded=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){reloaded=true;location.reload()}});
+ addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}));
+}
 }
 </script>
 </body>
